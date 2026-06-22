@@ -7,6 +7,9 @@ use Modules\TicketManagement\Http\Controllers\TicketController;
 Route::middleware(['auth:api'])->prefix('v1')->group(function () {
     Route::apiResource('ticketmanagements', TicketManagementController::class)->names('ticketmanagement');
     
+    // Statuses routes
+    Route::get('/statuses/global', [TicketController::class, 'getGlobalStatuses'])->name('statuses.global');
+    
     // Ticket routes
     Route::get('/projects/{projectId}/tickets', [TicketController::class, 'index'])->name('tickets.index');
     Route::post('/projects/{projectId}/tickets', [TicketController::class, 'store'])->name('tickets.store');

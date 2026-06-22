@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\OrganizationManagement\Entities\Organisation;
+use Modules\ProjectManagement\Entities\Project;
 use Modules\ProjectManagement\Entities\ProjectInvitation;
 use Modules\UserManagement\Entities\User;
 use Illuminate\Routing\Controller;
@@ -38,7 +39,12 @@ class ProjectController extends Controller
                 'currency' => 'sometimes|string|size:3',
                 'metadata' => 'sometimes|array',
                 'team_members' => 'sometimes|array',
-                'team_members.*' => 'exists:users,id'
+                'team_members.*' => 'exists:users,id',
+                'methodology' => 'sometimes|in:scrum,kanban',
+                'allowed_statuses' => 'sometimes|array',
+                'allowed_statuses.*' => 'integer|exists:statuses,id',
+                'statuses_order' => 'sometimes|array',
+                'statuses_order.*' => 'integer|exists:statuses,id',
             ]);
 
             if ($validator->fails()) {
@@ -69,7 +75,14 @@ class ProjectController extends Controller
                 'end_date' => $request->end_date,
                 'budget' => $request->budget,
                 'currency' => $request->currency ?? 'USD',
-                'metadata' => $request->metadata,
+                'metadata' => $request->metadata ? json_encode($request->metadata) : null,
+                'allowed_statuses' => isset($request->allowed_statuses) && !empty($request->allowed_statuses) 
+                    ? json_encode($request->allowed_statuses) 
+                    : null,
+                'statuses_order' => isset($request->statuses_order) && !empty($request->statuses_order) 
+                    ? json_encode($request->statuses_order) 
+                    : null,
+                'methodology' => $request->methodology ?? 'scrum', // Add methodology field with default
                 'organisation_id' => $user->organisation_id,
                 'created_by' => $user->id,
                 'created_at' => now(),
@@ -215,6 +228,24 @@ class ProjectController extends Controller
                     ->where('users.id', $project->created_by)
                     ->first();
 
+                // Load allowed statuses if they exist
+                if ($project->allowed_statuses) {
+                    $allowedStatusIds = is_string($project->allowed_statuses) 
+                        ? json_decode($project->allowed_statuses, true) 
+                        : $project->allowed_statuses;
+                    
+                    if (!empty($allowedStatusIds)) {
+                        $project->allowed_statuses_data = DB::table('statuses')
+                            ->whereIn('id', $allowedStatusIds)
+                            ->orderBy('position')
+                            ->get();
+                    } else {
+                        $project->allowed_statuses_data = [];
+                    }
+                } else {
+                    $project->allowed_statuses_data = [];
+                }
+
                 return $project;
             });
 
@@ -316,6 +347,42 @@ class ProjectController extends Controller
                     'success' => false,
                     'message' => 'Project not found',
                 ], 404);
+            }
+
+            // Load allowed statuses if they exist
+            if ($project->allowed_statuses) {
+                $allowedStatusIds = is_string($project->allowed_statuses) 
+                    ? json_decode($project->allowed_statuses, true) 
+                    : $project->allowed_statuses;
+                
+                if (!empty($allowedStatusIds)) {
+                    $project->allowed_statuses_data = DB::table('statuses')
+                        ->whereIn('id', $allowedStatusIds)
+                        ->orderBy('position')
+                        ->get();
+                } else {
+                    $project->allowed_statuses_data = [];
+                }
+            } else {
+                $project->allowed_statuses_data = [];
+            }
+
+            // Load statuses order if they exist
+            if ($project->statuses_order) {
+                $statusesOrderIds = is_string($project->statuses_order) 
+                    ? json_decode($project->statuses_order, true) 
+                    : $project->statuses_order;
+                
+                // Handle empty string or null/empty array
+                if (!empty($statusesOrderIds) && is_array($statusesOrderIds) && count($statusesOrderIds) > 0) {
+                    $project->statuses_order_data = DB::table('statuses')
+                        ->whereIn('id', $statusesOrderIds)
+                        ->get();
+                } else {
+                    $project->statuses_order_data = [];
+                }
+            } else {
+                $project->statuses_order_data = [];
             }
 
             return response()->json([
@@ -983,6 +1050,15 @@ class ProjectController extends Controller
     {
         try {
             $user = Auth::user();
+            
+            // Debug logging
+            Log::info('sendInvitation called with data:', [
+                'request_all' => $request->all(),
+                'emails' => $request->input('emails'),
+                'role' => $request->input('role'),
+                'designation_id' => $request->input('designation_id'),
+                'uuid' => $uuid
+            ]);
 
             $validator = Validator::make($request->all(), [
                 'emails' => 'required|array|min:1',
@@ -994,6 +1070,18 @@ class ProjectController extends Controller
             if ($validator->fails()) {
                 return response()->json([
                     'success' => false,
+                    'message' => 'Validation failed',
+                    'errors' => $validator->errors()
+                ], 404);
+            }
+
+            // Load the project
+            $project = Project::where('uuid', $uuid)->first();
+            
+            if (!$project) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Project not found',
                 ], 404);
             }
 

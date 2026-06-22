@@ -23,6 +23,7 @@ class Project extends Model
         'budget',
         'currency',
         'metadata',
+        'allowed_statuses',
         'organisation_id',
         'created_by',
     ];
@@ -32,6 +33,7 @@ class Project extends Model
         'end_date' => 'date',
         'budget' => 'decimal:2',
         'metadata' => 'array',
+        'allowed_statuses' => 'array',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -67,6 +69,22 @@ class Project extends Model
         return $this->belongsToMany(\Modules\UserManagement\Entities\User::class, 'project_user')
             ->withPivot('role', 'joined_at')
             ->withTimestamps();
+    }
+
+    /**
+     * Get the allowed statuses for this project.
+     */
+    public function allowedStatuses()
+    {
+        $statusIds = $this->allowed_statuses ?? [];
+        if (empty($statusIds)) {
+            // Return empty collection if no statuses are set
+            return \Modules\TicketManagement\Entities\Status::whereRaw('1 = 0')->get();
+        }
+        
+        return \Modules\TicketManagement\Entities\Status::whereIn('id', $statusIds)
+            ->orderBy('position')
+            ->get();
     }
 
     /**

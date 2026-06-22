@@ -5,6 +5,7 @@ namespace Modules\UserManagement\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Hash;
 use Modules\UserManagement\Entities\User;
 use Modules\UserManagement\Helpers\ApiResponse;
 use Modules\UserManagement\Services\OtpService;
@@ -223,6 +224,52 @@ class UserManagementController extends Controller
             return ApiResponse::success($roles, 'Roles retrieved successfully');
         } catch (\Exception $e) {
             return ApiResponse::error('Failed to retrieve roles', 500);
+        }
+    }
+
+    /**
+     * Change user password
+     */
+    public function changePassword(Request $request)
+    {
+        try {
+            $user = Auth::user();
+
+            // Validate request
+            $validator = Validator::make($request->all(), [
+                'current_password' => 'required|string',
+                'new_password' => 'required|string|min:8|confirmed',
+            ], [
+                'current_password.required' => 'Current password is required',
+                'new_password.required' => 'New password is required',
+                'new_password.min' => 'New password must be at least 8 characters',
+                'new_password.confirmed' => 'New password confirmation does not match',
+            ]);
+
+            if ($validator->fails()) {
+                return ApiResponse::validationError($validator->errors());
+            }
+
+            // Verify current password
+            if (!Hash::check($request->current_password, $user->password)) {
+                return ApiResponse::error(null, 'Current password is incorrect', 422);
+            }
+
+            // Update password
+            DB::table('users')
+                ->where('id', $user->id)
+                ->update([
+                    'password' => Hash::make($request->new_password),
+                    'updated_at' => now(),
+                ]);
+
+            // Invalidate user's tokens (force re-login)
+            JWTAuth::invalidate(JWTAuth::getToken());
+
+            return ApiResponse::success(null, 'Password changed successfully. Please login again.');
+
+        } catch (\Exception $e) {
+            return ApiResponse::error('Failed to change password: ' . $e->getMessage(), 500);
         }
     }
 }

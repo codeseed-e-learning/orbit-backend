@@ -812,6 +812,118 @@ class TicketController extends Controller
     }
 
     /**
+     * Get global statuses (project_id = null)
+     */
+    public function getGlobalStatuses(): JsonResponse
+    {
+        try {
+            $globalStatuses = Status::orderBy('position', 'asc')->get();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Global statuses retrieved successfully',
+                'data' => $globalStatuses
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to retrieve global statuses: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Assign a ticket to a user
+     * 
+     * @param Request $request
+     * @param string $ticket
+     * @return JsonResponse
+     */
+    public function assign(Request $request, string $ticket): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Find the ticket
+            $ticketModel = Ticket::where('uuid', $ticket)->first();
+            
+            if (!$ticketModel) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ticket not found',
+                ], 404);
+            }
+
+            // Check if user has access to the project
+            $project = $ticketModel->project;
+            if (!$project->users()->where('users.id', $user->id)->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You do not have access to this project',
+                ], 403);
+            }
+
+            // Validate request data
+            $validator = Validator::make($request->all(), [
+                'assignee_id' => 'required|exists:users,id',
+            ], [
+                'assignee_id.required' => 'Assignee ID is required',
+                'assignee_id.exists' => 'Invalid assignee user',
+            ]);
+
+            if ($validator->fails()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Validation failed',
+                    'errors' => $validator->errors(),
+                ], 422);
+            }
+
+            // Validate assignee has access to project
+            $assigneeId = $request->assignee_id;
+            if (!$project->users()->where('users.id', $assigneeId)->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Assignee does not have access to this project',
+                ], 422);
+            }
+
+            // Update the ticket assignment
+            $ticketModel->update([
+                'assignee_id' => $assigneeId,
+            ]);
+
+            // Create history entry for assignment
+            $ticketModel->history()->create([
+                'ticket_id' => $ticketModel->id,
+                'user_id' => $user->id,
+                'field_name' => 'assignee_id',
+                'old_value' => $ticketModel->assignee_id,
+                'new_value' => $assigneeId,
+                'change_type' => 'assigned',
+            ]);
+
+            // Load relationships for response
+            $ticketModel->load(['assignee', 'project']);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Ticket assigned successfully',
+                'data' => [
+                    'ticket' => $ticketModel,
+                    'assignee' => $ticketModel->assignee,
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to assign ticket: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
      * Generate ticket key sequence for a project
      */
     private function generateTicketKeySequence(int $projectId): int

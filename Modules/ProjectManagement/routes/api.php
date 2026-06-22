@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\ProjectManagement\Http\Controllers\ProjectController;
+use Modules\ProjectManagement\Http\Controllers\SprintController;
 
 /*
 |--------------------------------------------------------------------------
@@ -48,4 +49,18 @@ Route::middleware('auth:api')->prefix('v1/projects')->group(function () {
     
     // Project-specific user management
     Route::post('/{project_uuid}/add-user', [ProjectController::class, 'addUserToProject']); // Add user to project
+
+    // Sprint API routes under projects
+    Route::prefix('{projectUuid}/sprints')->group(function () {
+        Route::get('/', [SprintController::class, 'getProjectSprints']); // Get project sprints
+        Route::post('/', [SprintController::class, 'createSprint']); // Create sprint
+        Route::get('/{sprintId}', [SprintController::class, 'getSprint']); // Get specific sprint
+        Route::put('/{sprintId}', [SprintController::class, 'updateSprint']); // Update sprint
+        Route::delete('/{sprintId}', [SprintController::class, 'deleteSprint']); // Delete sprint
+        Route::post('/{sprintId}/start', [SprintController::class, 'startSprint']); // Start sprint
+        Route::post('/{sprintId}/complete', [SprintController::class, 'completeSprint']); // Complete sprint
+        Route::get('/{sprintId}/tickets', [SprintController::class, 'getSprintTickets']); // Get sprint tickets
+        Route::post('/{sprintId}/tickets/{ticketId}', [SprintController::class, 'addTicketToSprint']); // Add ticket to sprint
+        Route::delete('/{sprintId}/tickets/{ticketId}', [SprintController::class, 'removeTicketFromSprint']); // Remove ticket from sprint
+    });
 });

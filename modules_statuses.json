@@ -9,5 +9,6 @@
     "TicketManagement": true,
     "Setting": true,
     "Admin": true,
-    "RepoManagement": true
+    "RepoManagement": true,
+    "AI": true
 }
