@@ -26,3 +26,8 @@ Route::get('/create-repo', function () {
         'status' => $resultCode
     ];
 });
+
+
+Route::get('/health', function () {
+    return response()->json(['status' => 'ok']);
+});

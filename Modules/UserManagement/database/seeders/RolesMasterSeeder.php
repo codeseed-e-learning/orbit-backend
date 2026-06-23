@@ -16,6 +16,7 @@ class RolesMasterSeeder extends Seeder
         // $this->call([]);
 
         $roles = [
+            'developer',
             'Scrum Master',
             'UX Designer',
             'UI Designer',
@@ -32,7 +33,8 @@ class RolesMasterSeeder extends Seeder
             'Technical Writer',
             'Release Manager',
             'Customer Support / Customer Success',
-            'Other',
+            'Other'
+            
         ];
 
         foreach ($roles as $role) {
